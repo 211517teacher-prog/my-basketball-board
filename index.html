@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>バスケットボール学習カード＆作戦盤</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        canvas {
+            touch-action: none;
+            cursor: crosshair;
+        }
+        .card {
+            background-color: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        @media print {
+            .no-print { display: none; }
+            body { background: white; padding: 0; }
+            .card { box-shadow: none; border: 1px solid #ccc; width: 100%; }
+            .lg:col-span-7, .lg:col-span-5 { width: 100%; display: block; }
+        }
+        details > summary {
+            list-style: none;
+            cursor: pointer;
+        }
+        details > summary::-webkit-details-marker {
+            display: none;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen p-4 font-sans text-gray-800">
+
+    <div class="max-w-6xl mx-auto" id="main-content">
+        <!-- ヘッダー -->
+        <header class="mb-6 text-center no-print">
+            <h1 class="text-3xl font-bold text-orange-600">Basketball Strategy Card</h1>
+            <p class="text-sm text-gray-500">5対5 対応デジタル作戦盤 ＆ 学習カード</p>
+        </header>
+
+        <!-- メインコンテンツ -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- 左側：作戦盤 (7カラム) -->
+            <div class="lg:col-span-7 flex flex-col gap-4">
+                <div class="card p-4">
+                    <div class="flex justify-between items-center mb-2 no-print">
+                        <h2 class="font-bold text-lg flex items-center gap-2">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-orange-500" viewBox="0 0 20 20" fill="currentColor">
+                                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+                            </svg>
+                            Digital Board (5vs5)
+                        </h2>
+                        <div class="flex gap-2">
+                            <button onclick="clearCanvas()" class="text-xs bg-gray-200 px-3 py-1 rounded hover:bg-gray-300">線を消去</button>
+                            <button onclick="resetPlayers()" class="text-xs bg-orange-100 px-3 py-1 rounded hover:bg-orange-200">配置リセット</button>
+                        </div>
+                    </div>
+                    
+                    <!-- 作戦盤コンテナ -->
+                    <div class="relative bg-white rounded-lg overflow-hidden border-2 border-slate-400 aspect-[4/3]" id="board-container">
+                        <div id="capture-area" class="absolute inset-0">
+                            <!-- コート背景 (SVG) -->
+                            <svg id="court-svg" viewBox="0 0 400 300" class="absolute inset-0 w-full h-full pointer-events-none shadow-inner">
+                                <rect x="0" y="0" width="400" height="300" fill="#fcfaf7"/>
+                                <rect x="10" y="10" width="380" height="280" fill="none" stroke="#334155" stroke-width="2"/>
+                                <rect x="150" y="10" width="100" height="120" fill="#f1f5f9" stroke="#334155" stroke-width="2"/>
+                                <circle cx="200" cy="130" r="40" fill="none" stroke="#334155" stroke-width="2"/>
+                                <path d="M 50 10 L 50 40 A 150 150 0 0 0 350 40 L 350 10" fill="none" stroke="#334155" stroke-width="2"/>
+                                <path d="M 140 290 A 60 60 0 0 1 260 290" fill="none" stroke="#334155" stroke-width="2"/>
+                                <circle cx="200" cy="35" r="8" fill="none" stroke="#ef4444" stroke-width="2"/>
+                                <line x1="180" x2="220" y1="25" y2="25" stroke="#334155" stroke-width="3"/>
+                            </svg>
+
+                            <!-- お絵描き用キャンバス -->
+                            <canvas id="drawingCanvas" class="absolute inset-0 w-full h-full"></canvas>
+
+                            <!-- プレイヤーレイヤー -->
+                            <div id="players-layer" class="absolute inset-0 pointer-events-none"></div>
+                        </div>
+                    </div>
+
+                    <!-- 操作ツール -->
+                    <div class="mt-4 flex flex-wrap gap-4 justify-between items-center no-print">
+                        <div class="flex items-center gap-3 bg-gray-50 p-2 rounded-lg border">
+                            <span class="text-xs font-bold text-gray-500">ペン色:</span>
+                            <div class="flex gap-2">
+                                <button onclick="setPenColor('#ef4444')" class="w-8 h-8 bg-red-500 rounded-full border-2 border-white shadow hover:scale-110 transition"></button>
+                                <button onclick="setPenColor('#3b82f6')" class="w-8 h-8 bg-blue-500 rounded-full border-2 border-white shadow hover:scale-110 transition"></button>
+                                <button onclick="setPenColor('#10b981')" class="w-8 h-8 bg-green-500 rounded-full border-2 border-white shadow hover:scale-110 transition"></button>
+                                <button onclick="setPenColor('#000000')" class="w-8 h-8 bg-black rounded-full border-2 border-white shadow hover:scale-110 transition"></button>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2 bg-gray-50 p-2 rounded-lg border">
+                            <span class="text-xs font-bold text-gray-500">ペン種:</span>
+                            <button onclick="setLineType('solid')" id="solidBtn" class="text-xs px-3 py-1.5 bg-gray-800 text-white rounded shadow-sm">実線 (動き)</button>
+                            <button onclick="setLineType('dashed')" id="dashedBtn" class="text-xs px-3 py-1.5 bg-white border border-gray-300 rounded shadow-sm">破線 (パス)</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 戦術のヒント・参考リンク（安定版） -->
+                <div class="card p-4 no-print bg-blue-50 border border-blue-100">
+                    <details open>
+                        <summary class="flex items-center justify-between text-blue-800 font-bold text-sm">
+                            <span class="flex items-center gap-2">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                迷ったらここを見よう！作戦のヒント
+                            </span>
+                            <span class="text-xs text-blue-400">クリックで開閉</span>
+                        </summary>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 pt-3 border-t border-blue-200">
+                            <!-- YouTube検索：特定の良質なチャンネルを検索 -->
+                            <a href="https://www.youtube.com/results?search_query=%E3%83%90%E3%82%B9%E3%82%B1%E3%81%AE%E5%A4%A7%E5%AD%A6+%E6%88%A6%E8%A1%93" target="_blank" class="flex items-center justify-between p-2 bg-white rounded border border-blue-200 hover:bg-blue-100 transition text-xs">
+                                <div class="flex flex-col">
+                                    <span class="font-bold text-red-700">YouTubeで探す</span>
+                                    <span class="text-[10px] text-gray-500">「バスケの大学」戦術解説</span>
+                                </div>
+                                <span class="bg-red-500 text-white p-1 rounded">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                                </span>
+                            </a>
+                            <!-- Google検索による「図解」検索（中学生向けに特化） -->
+                            <a href="https://www.google.com/search?q=%E3%83%90%E3%82%B9%E3%82%B1+%E3%82%BB%E3%83%83%E3%83%88%E3%83%97%E3%83%AC%E3%82%A4+%E5%9B%B3%E8%A7%A3+%E4%B8%AD%E5%AD%A6%E7%94%9F" target="_blank" class="flex items-center justify-between p-2 bg-white rounded border border-blue-200 hover:bg-blue-100 transition text-xs">
+                                <div class="flex flex-col">
+                                    <span class="font-bold text-green-700">Google画像で探す</span>
+                                    <span class="text-[10px] text-gray-500">分かりやすい作戦図の検索</span>
+                                </div>
+                                <span class="bg-green-500 text-white p-1 rounded">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                                </span>
+                            </a>
+                        </div>
+                        
+                        <!-- 簡易図解（オフラインでも使えるヒント） -->
+                        <div class="mt-3 grid grid-cols-2 gap-2">
+                            <div class="p-2 bg-white rounded border text-[10px]">
+                                <p class="font-bold text-orange-600 mb-1">🏀 攻め：ピック＆ロール</p>
+                                <p class="text-gray-600">味方の壁(スクリーン)を使い、守備をはがしてシュートへ！</p>
+                            </div>
+                            <div class="p-2 bg-white rounded border text-[10px]">
+                                <p class="font-bold text-blue-600 mb-1">🛡️ 守り：ゾーン守備</p>
+                                <p class="text-gray-600">人ではなく「場所」を守る。中を固めてリバウンドを拾う！</p>
+                            </div>
+                        </div>
+
+                        <div class="mt-3 p-2 bg-white rounded border border-dashed border-blue-300">
+                            <p class="text-[10px] font-bold text-gray-500 mb-1">💡 おすすめキーワード：</p>
+                            <div class="flex flex-wrap gap-1">
+                                <span class="text-[9px] bg-gray-100 px-1 rounded">スクリーンプレイ</span>
+                                <span class="text-[9px] bg-gray-100 px-1 rounded">ピック＆ロール</span>
+                                <span class="text-[9px] bg-gray-100 px-1 rounded">アウトナンバーの攻め方</span>
+                                <span class="text-[9px] bg-gray-100 px-1 rounded">2-3 ゾーンディフェンス</span>
+                            </div>
+                        </div>
+                    </details>
+                </div>
+            </div>
+
+            <!-- 右側：学習カード (5カラム) -->
+            <div class="lg:col-span-5 flex flex-col gap-6">
+                <div class="card p-6 flex flex-col gap-4">
+                    <div class="flex flex-col gap-2 mb-2 no-print">
+                        <label class="text-xs font-bold text-gray-500">氏名・クラス</label>
+                        <input type="text" id="student-name" class="border p-2 rounded text-sm" placeholder="例：2年A組 10番 山田太郎">
+                    </div>
+                    
+                    <section>
+                        <div class="flex items-center gap-2 mb-2">
+                            <span class="bg-orange-500 text-white text-xs px-2 py-0.5 rounded">目標</span>
+                            <label class="text-sm font-bold text-gray-700">本日の課題・めあて</label>
+                        </div>
+                        <textarea id="goal-text" class="w-full border p-2 rounded-md h-20 text-sm focus:ring-2 focus:ring-orange-300 outline-none" placeholder="例：アウトナンバーで素早くシュートまで繋げる"></textarea>
+                    </section>
+
+                    <section>
+                        <div class="flex items-center gap-2 mb-2">
+                            <span class="bg-blue-500 text-white text-xs px-2 py-0.5 rounded">戦略</span>
+                            <label class="text-sm font-bold text-gray-700">作戦メモ</label>
+                        </div>
+                        <input type="text" id="strategy-title" class="w-full border p-2 rounded-md text-sm mb-2 font-bold" placeholder="作戦タイトル">
+                        <textarea id="strategy-note" class="w-full border p-2 rounded-md h-32 text-sm focus:ring-2 focus:ring-blue-300 outline-none" placeholder="ポイントを記入"></textarea>
+                    </section>
+
+                    <div class="mt-4 flex flex-col gap-3 no-print">
+                        <button onclick="exportToPDF()" class="w-full bg-slate-800 text-white py-3 rounded-lg font-bold hover:bg-slate-700 transition flex items-center justify-center gap-2 shadow-lg">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                            </svg>
+                            提出用PDFを作成する
+                        </button>
+                        <p class="text-[10px] text-gray-400 text-center">※PDF保存後、Googleドライブ等にアップロードしてください</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 印刷用ダイアログ -->
+    <div id="status-message" class="fixed bottom-4 left-1/2 -translate-x-1/2 bg-black/80 text-white px-6 py-3 rounded-full text-sm font-bold hidden z-50">
+        準備中...
+    </div>
+
+    <script>
+        const canvas = document.getElementById('drawingCanvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('board-container');
+        const playersLayer = document.getElementById('players-layer');
+        
+        function resizeCanvas() {
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+        }
+
+        let isDrawing = false;
+        let lastX = 0;
+        let lastY = 0;
+        let penColor = '#ef4444';
+        let lineType = 'solid';
+
+        const initialPlayers = [
+            { id: 'o1', color: 'bg-red-500', label: '1', x: 185, y: 240 },
+            { id: 'o2', color: 'bg-red-500', label: '2', x: 60, y: 200 },
+            { id: 'o3', color: 'bg-red-500', label: '3', x: 310, y: 200 },
+            { id: 'o4', color: 'bg-red-500', label: '4', x: 100, y: 120 },
+            { id: 'o5', color: 'bg-red-500', label: '5', x: 270, y: 120 },
+            { id: 'd1', color: 'bg-blue-500', label: 'D1', x: 185, y: 90 },
+            { id: 'd2', color: 'bg-blue-500', label: 'D2', x: 90, y: 70 },
+            { id: 'd3', color: 'bg-blue-500', label: 'D3', x: 280, y: 70 },
+            { id: 'd4', color: 'bg-blue-500', label: 'D4', x: 150, y: 40 },
+            { id: 'd5', color: 'bg-blue-500', label: 'D5', x: 220, y: 40 },
+            { id: 'ball', color: 'bg-orange-500', label: '●', x: 205, y: 250, isBall: true }
+        ];
+
+        function createPlayerElement(p) {
+            const el = document.createElement('div');
+            el.id = p.id;
+            const sizeClass = p.isBall ? 'w-6 h-6 text-[10px]' : 'w-8 h-8 text-xs';
+            el.className = `player-icon absolute ${p.color} text-white font-bold ${sizeClass} rounded-full flex items-center justify-center cursor-move shadow-md select-none border-2 border-white pointer-events-auto transition-transform active:scale-125`;
+            el.innerText = p.label;
+            el.style.left = p.x + 'px';
+            el.style.top = p.y + 'px';
+            
+            let startX, startY;
+            const handleStart = (e) => {
+                e.preventDefault();
+                const clientX = e.clientX || e.touches[0].clientX;
+                const clientY = e.clientY || e.touches[0].clientY;
+                startX = clientX - el.offsetLeft;
+                startY = clientY - el.offsetTop;
+                document.addEventListener('mousemove', handleMove);
+                document.addEventListener('touchmove', handleMove, { passive: false });
+                document.addEventListener('mouseup', handleEnd);
+                document.addEventListener('touchend', handleEnd);
+            };
+            const handleMove = (e) => {
+                const clientX = e.clientX || e.touches[0].clientX;
+                const clientY = e.clientY || e.touches[0].clientY;
+                let newX = clientX - startX;
+                let newY = clientY - startY;
+                const rect = container.getBoundingClientRect();
+                newX = Math.max(0, Math.min(newX, rect.width - el.offsetWidth));
+                newY = Math.max(0, Math.min(newY, rect.height - el.offsetHeight));
+                el.style.left = newX + 'px';
+                el.style.top = newY + 'px';
+            };
+            const handleEnd = () => {
+                document.removeEventListener('mousemove', handleMove);
+                document.removeEventListener('touchmove', handleMove);
+                document.removeEventListener('mouseup', handleEnd);
+                document.removeEventListener('touchend', handleEnd);
+            };
+            el.addEventListener('mousedown', handleStart);
+            el.addEventListener('touchstart', handleStart, { passive: false });
+            return el;
+        }
+
+        function resetPlayers() {
+            playersLayer.innerHTML = '';
+            initialPlayers.forEach(p => playersLayer.appendChild(createPlayerElement(p)));
+        }
+
+        function startDrawing(e) {
+            if (e.target !== canvas) return;
+            isDrawing = true;
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.clientX || e.touches[0].clientX;
+            const clientY = e.clientY || e.touches[0].clientY;
+            lastX = clientX - rect.left;
+            lastY = clientY - rect.top;
+        }
+
+        function draw(e) {
+            if (!isDrawing) return;
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.clientX || e.touches[0].clientX;
+            const clientY = e.clientY || e.touches[0].clientY;
+            const x = clientX - rect.left;
+            const y = clientY - rect.top;
+            ctx.beginPath();
+            ctx.moveTo(lastX, lastY);
+            ctx.lineTo(x, y);
+            ctx.strokeStyle = penColor;
+            ctx.lineWidth = 3;
+            ctx.lineCap = 'round';
+            if (lineType === 'dashed') ctx.setLineDash([8, 8]);
+            else ctx.setLineDash([]);
+            ctx.stroke();
+            lastX = x;
+            lastY = y;
+        }
+
+        function clearCanvas() { ctx.clearRect(0, 0, canvas.width, canvas.height); }
+        function setPenColor(color) { penColor = color; }
+        function setLineType(type) {
+            lineType = type;
+            document.getElementById('solidBtn').className = type === 'solid' ? 'text-xs px-3 py-1.5 bg-gray-800 text-white rounded shadow-sm' : 'text-xs px-3 py-1.5 bg-white border border-gray-300 rounded shadow-sm';
+            document.getElementById('dashedBtn').className = type === 'dashed' ? 'text-xs px-3 py-1.5 bg-gray-800 text-white rounded shadow-sm' : 'text-xs px-3 py-1.5 bg-white border border-gray-300 rounded shadow-sm';
+        }
+
+        function exportToPDF() {
+            const name = document.getElementById('student-name').value;
+            if(!name) {
+                showStatus("名前を入力してください");
+                return;
+            }
+            showStatus("印刷画面を開きます。送信先を『PDFに保存』にしてください。");
+            setTimeout(() => {
+                window.print();
+            }, 1000);
+        }
+
+        function showStatus(msg) {
+            const el = document.getElementById('status-message');
+            el.innerText = msg;
+            el.classList.remove('hidden');
+            setTimeout(() => el.classList.add('hidden'), 3000);
+        }
+
+        window.addEventListener('load', () => { resizeCanvas(); resetPlayers(); });
+        window.addEventListener('resize', resizeCanvas);
+        canvas.addEventListener('mousedown', startDrawing);
+        canvas.addEventListener('mousemove', draw);
+        window.addEventListener('mouseup', () => isDrawing = false);
+        canvas.addEventListener('touchstart', (e) => { startDrawing(e); e.preventDefault(); }, { passive: false });
+        canvas.addEventListener('touchmove', (e) => { draw(e); e.preventDefault(); }, { passive: false });
+    </script>
+</body>
+</html>
